@@ -8,15 +8,17 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/prctl.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #include "wl.h"
 
-enum { PAGE = 4096, MAX = 511 };  // PAM does not accept answers of 512 or more
+enum { PAGE = 4096, MAX = 511, MAX_SERVICE = 255, MAX_PATH = 4096 };  // PAM does not accept answers of 512 or more
 static _Alignas(PAGE) char secret[PAGE];
 static size_t used;
 
@@ -67,6 +69,7 @@ struct pam_response { char *text; int unused; };
 struct pam_conv { int (*talk)(int, const struct pam_message **, struct pam_response **, void *); void *data; };
 static struct {
     int (*start)(const char *service, const char *user, const struct pam_conv *, void **);
+    int (*start_confdir)(const char *service, const char *user, const struct pam_conv *, const char *confdir, void **);
     int (*authenticate)(void *, int);
     int (*account)(void *, int);
     const char *(*explain)(void *, int);
@@ -74,14 +77,18 @@ static struct {
 } pam;
 
 static void *pam_load(void) {
+    memset(&pam, 0, sizeof pam);
     void *lib = dlopen("libpam.so.0", RTLD_NOW | RTLD_GLOBAL);
     if (!lib) return NULL;
     *(void **)&pam.start = dlsym(lib, "pam_start");
+    // Not in older libpam: only needed when a config directory is supplied.
+    *(void **)&pam.start_confdir = dlsym(lib, "pam_start_confdir");
     *(void **)&pam.authenticate = dlsym(lib, "pam_authenticate");
     *(void **)&pam.account = dlsym(lib, "pam_acct_mgmt");
     *(void **)&pam.explain = dlsym(lib, "pam_strerror");
     *(void **)&pam.end = dlsym(lib, "pam_end");
     if (pam.start && pam.authenticate && pam.account && pam.explain && pam.end) return lib;
+    memset(&pam, 0, sizeof pam);
     dlclose(lib);
     return NULL;
 }
@@ -90,6 +97,85 @@ int32_t bs_auth_ready(void) {
     void *lib = pam_load();
     if (lib) dlclose(lib);
     return lib != NULL;
+}
+// Whether libpam has pam_start_confdir, needed when a config directory is given.
+int32_t bs_auth_confdir_ready(void) {
+    void *lib = pam_load();
+    int ok = lib != NULL && pam.start_confdir != NULL;
+    if (lib) dlclose(lib);
+    return ok;
+}
+
+// Results of bs_auth_check. Keep in sync with engine/sys/native.blood.
+enum {
+    AUTH_OK = 0,
+    AUTH_BAD_SERVICE = 1,
+    AUTH_BAD_DIR = 2,
+    AUTH_NO_DIR = 3,
+    AUTH_DIR_MODE = 4,
+    AUTH_NO_FILE = 5,
+    AUTH_FILE_MODE = 6,
+};
+
+static int service_ok(const uint8_t *service, size_t len) {
+    if (!service || len == 0 || len > MAX_SERVICE || memchr(service, 0, len)) return 0;
+    if ((len == 1 && service[0] == '.') || (len == 2 && service[0] == '.' && service[1] == '.')) return 0;
+    for (size_t i = 0; i < len; i++) {
+        uint8_t c = service[i];
+        int ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-';
+        if (!ok) return 0;
+    }
+    return 1;
+}
+
+// Checks a PAM service name and optional config directory. With `svc` and `conf`, copies them as
+// NUL-terminated strings for pam_start/pam_start_confdir. Linux-PAM lowercases service names before
+// opening `<confdir>/<service>`, so the file and mode checks use the lowercased name too.
+static int config_check(const uint8_t *service, size_t service_len, const uint8_t *dir, size_t dir_len, char *svc, size_t svc_cap, char *conf, size_t conf_cap) {
+    if (!service_ok(service, service_len) || (svc && service_len >= svc_cap)) return AUTH_BAD_SERVICE;
+    if (svc) {
+        memcpy(svc, service, service_len);
+        svc[service_len] = 0;
+    }
+    if (dir_len == 0) {
+        if (conf) conf[0] = 0;
+        return AUTH_OK;
+    }
+    if (!dir || !conf || dir_len >= conf_cap || dir_len >= MAX_PATH || memchr(dir, 0, dir_len) || dir[0] != '/') return AUTH_BAD_DIR;
+    memcpy(conf, dir, dir_len);
+    conf[dir_len] = 0;
+    char path[MAX_PATH], lower[MAX_SERVICE + 1];
+    struct stat st;
+    if (stat(conf, &st) != 0 || !S_ISDIR(st.st_mode)) return AUTH_NO_DIR;
+    if (st.st_mode & (S_IWGRP | S_IWOTH)) return AUTH_DIR_MODE;
+    for (size_t i = 0; i < service_len; i++) {
+        uint8_t c = service[i];
+        lower[i] = (c >= 'A' && c <= 'Z') ? (char)(c + ('a' - 'A')) : (char)c;
+    }
+    lower[service_len] = 0;
+    int n = snprintf(path, sizeof path, "%s/%s", conf, lower);
+    if (n <= 0 || (size_t)n >= sizeof path) return AUTH_BAD_DIR;
+    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode) || access(path, R_OK) != 0) return AUTH_NO_FILE;
+    if (st.st_mode & (S_IWGRP | S_IWOTH)) return AUTH_FILE_MODE;
+    return AUTH_OK;
+}
+
+// Whether a service name and optional config directory can be used, before locking.
+int32_t bs_auth_check(const uint8_t *service, size_t service_len, const uint8_t *dir, size_t dir_len) {
+    char conf[MAX_PATH];
+    return config_check(service, service_len, dir, dir_len, NULL, 0, conf, sizeof conf);
+}
+
+static const char *config_error(int code) {
+    switch (code) {
+        case AUTH_BAD_SERVICE: return "invalid PAM service name";
+        case AUTH_BAD_DIR: return "PAM config directory must be an absolute path";
+        case AUTH_NO_DIR: return "PAM config directory does not exist or is not a directory";
+        case AUTH_DIR_MODE: return "PAM config directory is writable by group or others";
+        case AUTH_NO_FILE: return "PAM service file does not exist or cannot be read";
+        case AUTH_FILE_MODE: return "PAM service file is writable by group or others";
+        default: return "invalid PAM configuration";
+    }
 }
 
 static int from_shell = -1, to_shell = -1, explained;
@@ -150,11 +236,11 @@ static int converse(int count, const struct pam_message **ask, struct pam_respon
 
 // The separate process that checks: it asks through its output, reads its input and ends. Returns its
 // exit code: 0 if and only if PAM accepted the password.
-int32_t bs_auth_run(const uint8_t *user, size_t len) {
+int32_t bs_auth_run(const uint8_t *user, size_t user_len, const uint8_t *service, size_t service_len, const uint8_t *dir, size_t dir_len) {
     char name[256];
-    if (len == 0 || len >= sizeof name) return 1;
-    memcpy(name, user, len);
-    name[len] = 0;
+    if (!user || user_len == 0 || user_len >= sizeof name || memchr(user, 0, user_len)) return 1;
+    memcpy(name, user, user_len);
+    name[user_len] = 0;
     prctl(PR_SET_DUMPABLE, 0);  // no dumps and no ptrace: the password passes through here
     // The modules and whatever they start must not be able to write to the talk channel, or to the log.
     from_shell = fcntl(0, F_DUPFD_CLOEXEC, 3);
@@ -163,10 +249,15 @@ int32_t bs_auth_run(const uint8_t *user, size_t len) {
     if (from_shell < 0 || to_shell < 0 || null < 0) return 1;
     for (int fd = 0; fd < 3; fd++) if (dup2(null, fd) < 0) return 1;
 
+    char svc[MAX_SERVICE + 1], conf[MAX_PATH];
+    int bad = config_check(service, service_len, dir, dir_len, svc, sizeof svc, conf, sizeof conf);
+    if (bad) { say("PAM_ERROR_MSG", config_error(bad)); return 1; }
+
     struct pam_conv conv = {converse, NULL};
     void *h = NULL;
     if (!pam_load()) { say("PAM_ERROR_MSG", "libpam.so.0"); return 1; }
-    int rc = pam.start("login", name, &conv, &h);
+    if (dir_len > 0 && !pam.start_confdir) { say("PAM_ERROR_MSG", "libpam.so.0 has no pam_start_confdir"); return 1; }
+    int rc = dir_len > 0 ? pam.start_confdir(svc, name, &conv, conf, &h) : pam.start(svc, name, &conv, &h);
     if (rc == PAM_SUCCESS) rc = pam.authenticate(h, 0);
     // This only resets the count of failed attempts. It decides nothing: the session was already open, and a
     // good but expired password must not lock the person out.

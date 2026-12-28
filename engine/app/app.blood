@@ -235,6 +235,7 @@ priv fn App.effect(mut a: App, e: lua.Value) needs { bs.native.Wl, bs.native.Sys
         "animate_stop" => a.tweens.retain { t => t.id != id },
         "timer_stop" => a.timers.retain { t => t.id != id },
         "lock" => a.lock_start(),
+        "lock_config" => a.lock_configure(bs.convert.field_text(e, "service"), bs.convert.field_text(e, "dir")),
         "service" => if bs.convert.field_text(e, "name") == "lock" { a.lock.publish(mut a.news) } else { a.hub.set(mut a.poll, bs.convert.field_text(e, "name"), bs.convert.field_true(e, "on"), mut a.news) },
         "call" => {
             let args = if bs.convert.field(e, "args") is .Some(v) { bs.value.items(v) } else { [] }
