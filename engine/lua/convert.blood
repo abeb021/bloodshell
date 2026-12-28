@@ -371,7 +371,7 @@ priv fn Ctx.dim(mut ctx: Ctx, name: str, v: lua.Value) -> f32 {
 
 priv const KINDS: [str; 11] = ["row", "col", "stack", "grid", "bar", "scroll", "text", "image", "graph", "canvas", "input"]
 /// To suggest the right one. `tools/docs.py` checks that none is missing.
-priv const PROPERTIES: [str; 118] = [
+priv const PROPERTIES: [str; 120] = [
     "align", "align_self", "animate", "bg", "blur", "border", "border_width", "center", "clip", "color",
     "cols", "corners", "countdown", "cursor", "draw", "ease", "elide", "enter", "exit", "fill", "fill_animate", "fit",
     "focus", "font", "fps", "gap", "grow", "h", "h_frac", "height", "hit_bottom", "hit_left", "hit_right", "hit_top",
@@ -382,7 +382,7 @@ priv const PROPERTIES: [str; 118] = [
     "pad_y", "password", "placeholder", "placeholder_color", "play", "points", "press_bg", "radius", "render",
     "reserve", "reveal", "right", "rotate", "row", "scroll_step", "selected", "selection_color", "shadow", "show",
     "shrink", "size", "slide", "snap", "src", "step", "style", "text", "text_align", "tint", "tnum", "track", "tracking",
-    "valign", "value", "vertical", "w", "w_frac", "weight", "width", "window", "wrap", "x", "y",
+    "valign", "value", "vertical", "w", "w_frac", "weight", "width", "window", "wipe", "wipe_from", "wrap", "x", "y",
 ]
 
 /// The numbered elements of a table, in order. Lua does not guarantee it if there were gaps.
@@ -436,7 +436,7 @@ priv fn Ctx.known(mut ctx: Ctx, name: str, v: lua.Value, fields: [str]) {
         if !fields.any({ f => f == key }) { ctx.complain("`$name` has no field '$key'${nearest(key, fields)}") }
     }
 }
-priv const MOVES: [str; 3] = ["opacity", "x", "y"]
+priv const MOVES: [str; 4] = ["opacity", "wipe", "x", "y"]
 priv const CURVES: str = "out, in, in_out, linear, out_back, in_back, out_elastic, out_bounce, or { x1, y1, x2, y2 }"
 
 priv fn seen(v: lua.Value) -> Option<bs.tree.Seen> {
@@ -448,6 +448,10 @@ priv fn justify(v: lua.Value) -> Option<bs.tree.Justify> {
     .Some(out)
 }
 priv fn cover(v: lua.Value) -> Option<bool> { match text(v) { "contain" => .Some(false), "cover" => .Some(true), _ => .None } }
+priv fn edge(v: lua.Value) -> Option<bs.tree.Edge> {
+    let out: bs.tree.Edge = match text(v) { "top" => .Top, "bottom" => .Bottom, "left" => .Left, "right" => .Right, _ => return .None }
+    .Some(out)
+}
 priv fn corners(v: lua.Value) -> Option<u8> {
     let out: u8 = match text(v) {
         "all" => 15, "top" => 3, "bottom" => 12, "left" => 9, "right" => 6, "top_left" => 1, "top_right" => 2, "bottom_right" => 4, "bottom_left" => 8,
@@ -510,11 +514,14 @@ priv fn set(mut ctx: Ctx, mut n: bs.tree.Node, name: str, v: lua.Value) {
         "border_width" => n.border_w = ctx.dim(name, v),
         "opacity" => n.opacity = ctx.dim(name, v),
         "clip" => n.clip = truthy(v),
+        "wipe" => n.wipe = num(v),
+        "wipe_from" => n.wipe_from = ctx.word(name, v, edge(v), .Top, "top, bottom, left, right"),
         "animate" => n.animate = num(v),
         "enter" => {
             ctx.known(name, v, MOVES)
             n.enter = true
             n.enter_opacity = field_num(v, "opacity", 1.0)
+            n.enter_wipe = if field(v, "wipe") is .Some(w) { num(w) } else { -1.0 }
             n.enter_dx = field_num(v, "x", 0.0)
             n.enter_dy = field_num(v, "y", 0.0)
         },
@@ -522,6 +529,7 @@ priv fn set(mut ctx: Ctx, mut n: bs.tree.Node, name: str, v: lua.Value) {
             ctx.known(name, v, MOVES)
             n.exit = true
             n.exit_opacity = field_num(v, "opacity", 1.0)
+            n.exit_wipe = if field(v, "wipe") is .Some(w) { num(w) } else { -1.0 }
             n.exit_dx = field_num(v, "x", 0.0)
             n.exit_dy = field_num(v, "y", 0.0)
         },

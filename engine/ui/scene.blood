@@ -128,6 +128,25 @@ pub fn build(t: bs.tree.Tree, mut fonts: bs.text.Cache, scale: f32, size: bs.pai
     out
 }
 
+/// The part of the node that is seen while it is wiped in from one edge.
+priv fn wiped(clip: bs.paint.Rect, rect: bs.paint.Rect, share: f32, from: bs.tree.Edge) -> bs.paint.Rect {
+    if share >= 1.0 { return clip }
+    let k = std.num.clamp(share, 0.0, 1.0).to_f64()
+    let cut = match from {
+        .Top => bs.paint.Rect { x: rect.x, y: rect.y, w: rect.w, h: (rect.h.to_f64() * k).round().to_i32() },
+        .Bottom => {
+            let h = (rect.h.to_f64() * k).round().to_i32()
+            bs.paint.Rect { x: rect.x, y: rect.bottom() - h, w: rect.w, h }
+        },
+        .Left => bs.paint.Rect { x: rect.x, y: rect.y, w: (rect.w.to_f64() * k).round().to_i32(), h: rect.h },
+        .Right => {
+            let w = (rect.w.to_f64() * k).round().to_i32()
+            bs.paint.Rect { x: rect.right() - w, y: rect.y, w, h: rect.h }
+        },
+    }
+    clip.intersect(cut)
+}
+
 priv fn push(mut out: Vec<Item>, move it: Item) {
     seal(mut it)
     if it.area.intersect(it.clip).is_empty() { return }
@@ -143,7 +162,7 @@ priv fn emit(t: bs.tree.Tree, mut fonts: bs.text.Cache, scale: f32, i: u32, up: 
     let y = n.y + dy
     let rect = to_device(x, y, n.rw, n.rh, scale)
     let radius = n.radius * scale
-    let clip = up.clip
+    let clip = wiped(up.clip, rect, n.now_wipe, n.wipe_from)
     if opacity <= 0.0 { return }
     let some = n.corners != 15 && radius > 0.0
     if some { radius = std.num.min(radius, room(n.corners, rect)) }
