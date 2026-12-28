@@ -55,6 +55,10 @@ pub fn Handlers.any_pointer(h: Handlers) -> bool {
 @derive(Copy, Eq, std.Show)
 pub enum Ease { Out, In, InOut, Linear, OutBack, InBack, OutElastic, OutBounce, Bezier(f32, f32, f32, f32) }
 
+/// The edge that stays put while a node is wiped into view.
+@derive(Copy, Eq, std.Show)
+pub enum Edge { Top, Bottom, Left, Right }
+
 /// A loose shape of a `canvas`. `p` holds its measures: x, y, width and height of a rectangle; the
 /// two ends of a line; center, radius, starting and ending angle of an arc, in turns; the steps of a
 /// path (see `bs.effects`); or where a text goes, which is in `label`.
@@ -119,7 +123,10 @@ pub struct Node {
     pub radius: f32 = 0.0
     pub opacity: f32 = 1.0
     pub clip: bool = false
-    /// Milliseconds the changes of color, opacity, width and offset take to arrive.
+    /// Share of the node and its inside that is seen, cut from `wipe_from`. 1 is all of it.
+    pub wipe: f32 = 1.0
+    pub wipe_from: Edge = .Top
+    /// Milliseconds the changes of color, opacity, width, wipe and offset take to arrive.
     pub animate: f32 = 0.0
     pub ease: Ease = .Out
     /// Milliseconds it takes to reach its place when a neighbor appears or leaves.
@@ -184,12 +191,14 @@ pub struct Node {
     pub enter_opacity: f32 = 1.0
     pub enter_dx: f32 = 0.0
     pub enter_dy: f32 = 0.0
+    pub enter_wipe: f32 = -1.0
 
     /// Where it goes when the window closes.
     pub exit: bool = false
     pub exit_opacity: f32 = 0.0
     pub exit_dx: f32 = 0.0
     pub exit_dy: f32 = 0.0
+    pub exit_wipe: f32 = -1.0
 
     // What is seen in this frame: the style with hover, pressed and animation already applied.
     pub now_w: f32 = AUTO
@@ -198,6 +207,7 @@ pub struct Node {
     pub now_fg: u32 = 0
     pub now_border: u32 = 0
     pub now_opacity: f32 = 1.0
+    pub now_wipe: f32 = 1.0
     pub now_dx: f32 = 0.0
     pub now_dy: f32 = 0.0
 
@@ -439,6 +449,7 @@ pub fn Tree.leave(mut t: Tree) -> bool {
     for n in mut t.nodes {
         if !n.exit || n.animate <= 0.0 { continue }
         n.opacity = n.exit_opacity
+        if n.exit_wipe >= 0.0 { n.wipe = n.exit_wipe }
         n.dx += n.exit_dx
         n.dy += n.exit_dy
         n.exit = false

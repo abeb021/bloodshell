@@ -10,6 +10,7 @@ priv struct Values {
     fg: u32
     border: u32
     opacity: f32
+    wipe: f32
     dx: f32
     dy: f32
 }
@@ -103,6 +104,19 @@ test "every curve starts at 0 and ends at 1" {
     assert (ease(css, 0.5) - 0.8024).abs() < 0.001
     assert (ease(.OutBounce, 0.363636) - 1.0).abs() < 0.001
 }
+test "a wipe enters from its own value and leaves towards its exit value" {
+    let t = bs.tree.Tree.new()
+    let _ = t.add(bs.tree.NONE, bs.tree.NONE, bs.tree.Node { animate: 100.0, enter: true, enter_wipe: 0.0, wipe: 1.0, exit: true, exit_wipe: 0.0 })
+    let s = State.new()
+    assert s.resolve(mut t, 0.0) && t.nodes[0].now_wipe == 0.0
+    assert s.resolve(mut t, 50.0) && t.nodes[0].now_wipe > 0.5 && t.nodes[0].now_wipe < 1.0 && !s.only_colors()
+    assert !s.resolve(mut t, 120.0) && t.nodes[0].now_wipe == 1.0
+    assert t.leave() && t.nodes[0].wipe == 0.0
+    assert s.resolve(mut t, 130.0) && t.nodes[0].now_wipe == 1.0
+    assert s.resolve(mut t, 180.0) && t.nodes[0].now_wipe > 0.0 && t.nodes[0].now_wipe < 1.0
+    assert !s.resolve(mut t, 260.0) && t.nodes[0].now_wipe == 0.0
+}
+
 priv fn lerp(a: f32, b: f32, k: f64) -> f32 { a + (b - a) * k.to_f32() }
 
 /// A transparent color takes the tone of the other, so that appearing does not pass through black.
@@ -147,12 +161,16 @@ pub fn State.resolve(mut s: State, mut t: bs.tree.Tree, now_ms: f64) -> bool {
         if n.press_bg != 0 && s.pressed == n.id { bg = n.press_bg }
         let fg = if over && n.hover_fg != 0 { n.hover_fg } else { n.fg }
         let border = if over && n.hover_border != 0 { n.hover_border } else { n.border }
-        let goal = Values { w: n.w, frac: n.w_frac, bg, fg, border, opacity: n.opacity, dx: n.dx, dy: n.dy }
+        let goal = Values { w: n.w, frac: n.w_frac, bg, fg, border, opacity: n.opacity, wipe: n.wipe, dx: n.dx, dy: n.dy }
         let v = goal
         if n.animate > 0.0 {
             let track = s.tracks.get_cloned(n.id) ?? Track {
                 from: if n.enter {
-                    Values { opacity: n.enter_opacity, dx: n.enter_dx, dy: n.enter_dy, ..goal }
+                    Values {
+                        opacity: n.enter_opacity,
+                        wipe: if n.enter_wipe >= 0.0 { n.enter_wipe } else { goal.wipe },
+                        dx: n.enter_dx, dy: n.enter_dy, ..goal
+                    }
                 } else { goal },
                 to: goal, now: goal, start: now_ms, at: now_ms, seen: 0,
             }
@@ -175,6 +193,7 @@ pub fn State.resolve(mut s: State, mut t: bs.tree.Tree, now_ms: f64) -> bool {
                     fg: blend(track.from.fg, goal.fg, e),
                     border: blend(track.from.border, goal.border, e),
                     opacity: std.num.clamp(lerp(track.from.opacity, goal.opacity, e), 0.0, 1.0),
+                    wipe: lerp(track.from.wipe, goal.wipe, e),
                     dx: lerp(track.from.dx, goal.dx, e),
                     dy: lerp(track.from.dy, goal.dy, e),
                 }
@@ -222,7 +241,7 @@ pub fn State.resolve(mut s: State, mut t: bs.tree.Tree, now_ms: f64) -> bool {
             !(n.clip && n.radius >= 0.5 && n.border_w > 0.0)
         let bg_flip = (n.now_bg >> 24 == 0) != (v.bg >> 24 == 0)
         let border_flip = (n.now_border >> 24 == 0) != (v.border >> 24 == 0)
-        if n.now_opacity != opacity || n.now_dx != v.dx || n.now_dy != v.dy || n.slide > 0.0 ||
+        if n.now_opacity != opacity || n.now_wipe != v.wipe || n.now_dx != v.dx || n.now_dy != v.dy || n.slide > 0.0 ||
             n.now_fg != v.fg && (!can_recolor || !(n.kind is .Text)) ||
             n.now_border != v.border && (!can_recolor || n.border_w <= 0.0 || border_flip && n.animate <= 0.0) ||
             bg_flip && (!can_recolor || n.animate <= 0.0) {
@@ -236,6 +255,7 @@ pub fn State.resolve(mut s: State, mut t: bs.tree.Tree, now_ms: f64) -> bool {
         n.now_fg = v.fg
         n.now_border = v.border
         n.now_opacity = opacity
+        n.now_wipe = v.wipe
         n.now_dx = v.dx
         n.now_dy = v.dy
         if n.effects.len() > 0 && n.now_opacity > 0.0 {
@@ -277,11 +297,13 @@ pub fn State.step(mut s: State, mut t: bs.tree.Tree, now_ms: f64) -> bool {
             v.bg = blend(track.from.bg, v.bg, e)
             v.fg = blend(track.from.fg, v.fg, e)
             v.border = blend(track.from.border, v.border, e)
+            v.wipe = lerp(track.from.wipe, v.wipe, e)
             left.push(i)
         }
         t.nodes[at].now_bg = v.bg
         t.nodes[at].now_fg = v.fg
         t.nodes[at].now_border = v.border
+        t.nodes[at].now_wipe = v.wipe
         track.now = v
         track.at = now_ms
         s.tracks.insert(id, track)

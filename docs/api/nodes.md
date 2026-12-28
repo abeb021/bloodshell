@@ -69,6 +69,8 @@ col {
 | `show` | `"hover"`: only visible with the pointer over it. `"idle"`: only without it. It always takes up its space. |
 | `opacity` | From 0 to 1, with everything inside it. |
 | `clip` | Does not let children draw outside. With `radius`, the round corners cut them too, inside the border. |
+| `wipe` | From 0 to 1: the share of the node and its inside that is seen, cut from the edge `wipe_from` names. 1 shows all. It does not move anything inside. |
+| `wipe_from` | `top`, `bottom`, `left` or `right`: the edge that stays put while `wipe` grows. Default `top`. |
 | `cursor` | `default`, `pointer`, `text`, `crosshair`, `grab`, `move`, `ew` or `ns`. |
 
 ## Animation
@@ -77,10 +79,10 @@ The pointer and animations do not run Lua.
 
 | | |
 | --- | --- |
-| `animate` | Milliseconds that color, width, opacity, `x` and `y` changes take to arrive. |
+| `animate` | Milliseconds that color, width, opacity, `wipe`, `x` and `y` changes take to arrive. |
 | `ease` | How it advances: `"out"` (the usual one), `"in"`, `"in_out"`, `"linear"`, or `"out_back"`, `"in_back"`, `"out_elastic"` and `"out_bounce"`, which go past the end and come back. A curve of your own is written as in CSS: `{ 0.2, 0, 0, 1 }`. |
 | `loop` | Something that never stops: `{ time, opacity, x, y, rotate, ease, back, fps }`. It goes from how the node is to those values in `time` milliseconds, and comes back; with `back = false` it starts over. `rotate` works on a `text`, an `image` or a `canvas`. It takes 30 steps per second unless `fps` says otherwise. |
-| `enter` | Where it comes from when it appears: `{ opacity = 0, x = 0, y = -6 }`. Needs `animate`. |
+| `enter` | Where it comes from when it appears: `{ opacity = 0, x = 0, y = -6, wipe = 0 }`. Needs `animate`. |
 | `exit` | Where it goes when its window closes. |
 | `slide` | Milliseconds it takes to settle when a neighbor appears or leaves. |
 | `countdown` | Lowers `w_frac` to 0 over those milliseconds. Stops when the pointer is over it. |
