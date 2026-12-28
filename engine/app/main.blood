@@ -198,9 +198,11 @@ pub fn main() -> u8 {
             },
             // Not for people: the screen lock starts it and talks to it through pipes.
             "verify-password" => {
+                let service = if args.len() > 1 { args[1].clone() } else { "login" }
+                let dir = if args.len() > 2 { args[2].clone() } else { "" }
                 let user = Vec.filled<u8>(256, 0)
                 let n = bs.native.Sys.user_name(bs.native.Sys.uid().to_u32(), mut user)
-                bs.native.Sys.auth_run(user.view_of()[0..n.to_u64()]).to_u8()
+                bs.native.Sys.auth_run(user.view_of()[0..n.to_u64()], std.bytes.of_str(service), std.bytes.of_str(dir)).to_u8()
             },
             // `image_colors` starts it: reading a large image takes longer than a frame.
             "image-colors" => {

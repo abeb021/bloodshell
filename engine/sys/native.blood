@@ -198,6 +198,14 @@ pub struct Child {
 pub const WANT_IN: i32 = 1
 pub const WANT_OUT: i32 = 2
 pub const WANT_ERR: i32 = 4
+// Results of `auth_check`, from `csrc/auth.c`.
+pub const AUTH_OK: i32 = 0
+pub const AUTH_BAD_SERVICE: i32 = 1
+pub const AUTH_BAD_DIR: i32 = 2
+pub const AUTH_NO_DIR: i32 = 3
+pub const AUTH_DIR_MODE: i32 = 4
+pub const AUTH_NO_FILE: i32 = 5
+pub const AUTH_FILE_MODE: i32 = 6
 
 pub extern service Sys {
     fn spawn(argv: [u8], want: i32, mut out: Child) -> i32 = "bs_spawn";
@@ -246,7 +254,10 @@ pub extern service Sys {
     fn secret_erase(all: i32) -> i32 = "bs_secret_erase";
     fn secret_send(fd: i32) -> i32 = "bs_secret_send";
     fn auth_ready() -> i32 = "bs_auth_ready";
-    fn auth_run(user: [u8]) -> i32 = "bs_auth_run";
+    fn auth_confdir_ready() -> i32 = "bs_auth_confdir_ready";
+    /// Service syntax, config directory and service file checks. 0 if usable; see `AUTH_*`.
+    fn auth_check(service: [u8], dir: [u8]) -> i32 = "bs_auth_check";
+    fn auth_run(user: [u8], service: [u8], dir: [u8]) -> i32 = "bs_auth_run";
     // See `csrc/clipboard.c`.
     fn clipboard_open() -> i32 = "bs_clipboard_open";
     fn clipboard_close() -> i32 = "bs_clipboard_close";

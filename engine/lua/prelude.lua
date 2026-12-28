@@ -1591,13 +1591,24 @@ windows = native("windows", { "focus", "close", "set_maximized", "set_minimized"
 lock = native("lock", nil, { active = false, locked = false, checking = false, prompt = "", error = "", info = "" })
 do
   local lock, ready = lock, false
-  -- lock_screen { experimental = true, view = f(monitor) }: what is shown while the session is locked.
+  -- lock_screen { experimental = true, pam_dir = "...", pam_service = "login", view = f(monitor) }: what is shown while the session is locked.
   -- Opening, closing and unlocking belong to Blood: there is nothing to do it with here.
   function lock_screen(spec)
     if spec.experimental ~= true then error("lock_screen is experimental: to use it, set experimental = true", 2) end
     if type(spec.view) ~= "function" then error("lock_screen is missing view", 2) end
     if ready then error("there is already a lock_screen", 2) end
+    local pam_service, pam_dir = spec.pam_service, spec.pam_dir
+    if pam_service == nil then pam_service = "login" end
+    if pam_dir == nil then pam_dir = "" end
+    if type(pam_service) ~= "string" then error("lock_screen pam_service must be a string", 2) end
+    if type(pam_dir) ~= "string" then error("lock_screen pam_dir must be a string", 2) end
+    if pam_service == "" then error("lock_screen pam_service must not be empty", 2) end
+    if #pam_service > 255 or pam_service == "." or pam_service == ".." or pam_service:find("[^A-Za-z0-9_.%-]") then
+      error("lock_screen pam_service must be at most 255 letters, digits, '.', '_' or '-'", 2)
+    end
+    if pam_dir:find("\0", 1, true) then error("lock_screen pam_dir must not contain a NUL byte", 2) end
     ready = true
+    effect { op = "lock_config", service = pam_service, dir = pam_dir }
     declare("lock", { each = "monitor", view = spec.view, visible = function() return lock.active end })
   end
   function session_lock()

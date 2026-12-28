@@ -558,5 +558,7 @@ open the session. The downside: you cannot make a custom field that reacts to ea
 The result is the exit code of that process and not a text. The first version read "SUCCESS" from the pipe, and any
 program of the same user could write it through `/proc/PID/fd` and unlock.
 
-It uses PAM's `login` service, which already exists everywhere: a custom one would require installing a file in `/etc`.
-If something needed to check the password is missing, it does not lock, and it warns: being locked out is worse.
+It uses PAM's `login` service by default, which already exists everywhere. A config can pass `pam_dir` and
+`pam_service` to use a service file of its own with `pam_start_confdir`, without installing anything in `/etc`; the
+directory and file must not be writable by group or others. If something needed to check the password is missing, it
+does not lock, and it warns: being locked out is worse.

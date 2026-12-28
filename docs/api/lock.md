@@ -21,6 +21,32 @@ ipc.on("lock", "now", session_lock)              -- bloodshell ipc call lock now
 `session_lock()` locks the session. There is no function to unlock it: it unlocks only when PAM accepts the
 password.
 
+## PAM configuration
+
+By default the verifier uses PAM's `login` service from the system's PAM directories. To use a policy of your own
+without installing anything in `/etc`, name a directory and a service file:
+
+```lua
+lock_screen {
+  experimental = true,
+  pam_dir = env.HOME .. "/.config/tanjun/pam",
+  pam_service = "password.conf",
+  view = function(monitor) return text { "Locked" } end,
+}
+```
+
+- `pam_service` defaults to `"login"`. It must be 1 to 255 bytes of letters, digits, `.`, `_` or `-`, and may not be
+  `.` or `..`. PAM lowercases service names, so use lowercase names and files.
+- With `pam_dir`, Linux-PAM's `pam_start_confdir` opens `<pam_dir>/<pam_service>` exactly: it does not add `.conf`.
+  A file called `password.conf` is selected with `pam_service = "password.conf"`.
+- Without `pam_dir`, the service file is looked for in `/etc/pam.d`, `/usr/lib/pam.d` and `/usr/share/pam.d`.
+- `pam_dir` must be an absolute path to an existing directory, and the service file must be a readable regular
+  file. Neither may be writable by group or others (`mode & 022 == 0`). Symlinks are followed and the target is
+  checked. `session_lock()` refuses to lock, and sets `lock.error`, if the directory, service file or their
+  permissions are wrong.
+- A custom `pam_dir` also requires `pam_start_confdir` in `libpam.so.0`. If it is missing, `session_lock()` refuses
+  before locking.
+
 ## `lock`
 
 | Field | What it is |
@@ -51,16 +77,18 @@ clear it all.
 
 ## How it checks
 
-A separate process (`bloodshell verify-password`) uses PAM's `login` service with the session's user, and unlocks
-only if it exits with code 0. Nothing in `/etc` is created or touched. The `login` rules apply: if it counts failed
-attempts (`pam_faillock`), mistakes here count too. An account without a password unlocks by itself.
+A separate process (`bloodshell verify-password`) uses the chosen PAM service (default `login`) with the session's
+user, and unlocks only if it exits with code 0. With `pam_dir`, it passes the directory to `pam_start_confdir`.
+Nothing in `/etc` is created or touched. The service's rules apply: if it counts failed attempts (`pam_faillock`),
+mistakes here count too. An account without a password unlocks by itself.
 
 The password goes through a pipe and is cleared as soon as it is sent. It is not in `stats`, `inspect`, logs,
 arguments or variables, and it does not reach Lua.
 
 `session_lock()` does not lock, and it says so in `lock.error` and in the log, if the compositor lacks
-`ext-session-lock-v1` or fractional scaling, if `libpam.so.0` or the `login` service is missing, or if another
-program is already locking.
+`ext-session-lock-v1` or fractional scaling, if `libpam.so.0` or the PAM service or its files are missing, if the
+PAM service name or custom directory is invalid, if `pam_start_confdir` is missing for a custom directory, or if
+another program is already locking.
 
 ## If bloodshell crashes
 

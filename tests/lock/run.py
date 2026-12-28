@@ -205,6 +205,43 @@ try:
     keys("key Escape", "type slowgood", "key Return")
     check("and open it", locked, "false")
     check("open", shut, False)
+
+    pamdir = f"{tmp}/pam"
+    os.makedirs(pamdir, mode=0o700, exist_ok=True)
+    sh("chmod", "700", pamdir)
+    with open(f"{pamdir}/password.conf", "w") as f:
+        f.write(REAL + "\n")
+    sh("chmod", "600", f"{pamdir}/password.conf")
+
+    def custom(tag, service="password.conf"):
+        text = GOOD.replace("experimental = true,", f'experimental = true,\n  pam_dir = "{pamdir}",\n  pam_service = "{service}",')
+        return text.replace('"view " ..', f'"{tag} " ..')
+
+    write_config(custom("custom"))
+    check("a custom PAM directory reloads into the config", views, ["custom HEADLESS-1"])
+    sh(BIN, "ipc", "call", "t", "lock")
+    check("locks with a custom PAM service file", locked, "true")
+    keys("type slowgood", "key Return")
+    check("the custom PAM service opens it", locked, "false")
+    check("open again after the custom PAM service", shut, False)
+
+    sh("chmod", "770", pamdir)
+    sh(BIN, "ipc", "call", "t", "lock")
+    check("a group-writable PAM directory does not lock", lambda: (locked(), "writable" in error()), ("false", True))
+    sh("chmod", "700", pamdir)
+
+    sh("chmod", "666", f"{pamdir}/password.conf")
+    sh(BIN, "ipc", "call", "t", "lock")
+    check("a writable PAM service file does not lock", lambda: (locked(), "writable" in error()), ("false", True))
+    sh("chmod", "600", f"{pamdir}/password.conf")
+
+    write_config(custom("missing", "missing.conf"))
+    check("the missing service config reloads", views, ["missing HEADLESS-1"])
+    sh(BIN, "ipc", "call", "t", "lock")
+    check("a missing PAM service file does not lock", lambda: (locked(), "missing.conf" in error()), ("false", True))
+    write_config(GOOD)
+    check("the default PAM config returns", views, ["HEADLESS-1"])
+
     check("no stray processes", lambda: sh("pgrep", "-P", str(shell.pid), ok=False), "")
     with open(seen) as f:
         text = f.read()
