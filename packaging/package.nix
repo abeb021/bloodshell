@@ -1,5 +1,5 @@
 { lib, stdenv, fetchurl, git, cacert, autoPatchelfHook, pkg-config, proot, python3, clang, lld, wayland, libxkbcommon, freetype, harfbuzz
-, fontconfig, pipewire, libglvnd, libgbm }:
+, fontconfig, pipewire, libglvnd, libgbm, linux-pam }:
 let
   version = builtins.head (builtins.match ''.*[ ]version: "([0-9.]+)".*'' (builtins.readFile ../engine/package.blood));
   toolchain = builtins.head (builtins.match ''.*toolchain: "([0-9.]+)".*'' (builtins.readFile ../workspace.blood));
@@ -50,7 +50,7 @@ in stdenv.mkDerivation {
   nativeBuildInputs = [ blood pkg-config python3 clang lld autoPatchelfHook ];
   buildInputs = [ wayland libxkbcommon freetype harfbuzz fontconfig pipewire libglvnd libgbm stdenv.cc.cc.lib ];
   # They are opened with dlopen, so nothing in the binary names them.
-  runtimeDependencies = map lib.getLib [ freetype harfbuzz fontconfig pipewire libglvnd libgbm wayland ];
+  runtimeDependencies = map lib.getLib [ freetype harfbuzz fontconfig pipewire libglvnd libgbm wayland linux-pam ];
   buildPhase = ''
     runHook preBuild
     export HOME=$TMPDIR BLOOD_CPU=generic BLOOD_CC=${clang}/bin/clang BLOOD_PKG_CACHE=$TMPDIR/libraries
