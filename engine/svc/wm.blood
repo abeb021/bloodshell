@@ -7,6 +7,9 @@ pub struct Space {
     pub id: f64
     pub name: str
     pub monitor: str
+    /// Where it sits on its monitor. niri has a position for every workspace; Hyprland numbers them by id;
+    /// the others leave it at 0.
+    pub index: f64 = 0.0
     pub focused: bool = false
     /// It is being seen on its monitor, even if the focus is on another.
     pub visible: bool = false
@@ -212,7 +215,7 @@ priv fn from_hypr(fields: [(str, lua.Value)]) -> State {
         // The specials are drawers that open on top, not desktops.
         if name.starts_with("special") { continue }
         s.spaces.push(Space {
-            id: id.to_f64(), name, monitor: bs.convert.field_text(x, "monitor"), focused: id == active, visible: seen.contains(id),
+            id: id.to_f64(), index: id.to_f64(), name, monitor: bs.convert.field_text(x, "monitor"), focused: id == active, visible: seen.contains(id),
             urgent: urgent.contains(id), windows: bs.convert.field_num(x, "windows", 0.0).to_u32(),
         })
     }
@@ -224,7 +227,7 @@ pub fn Wm.publish(w: Wm, mut news: bs.value.News) {
     let monitors: Vec<lua.Value> = []
     for x in w.state.spaces {
         spaces.push(bs.value.obj([
-            ("id", .Num(x.id)), ("name", bs.value.s(x.name)), ("monitor", bs.value.s(x.monitor)), ("focused", .Bool(x.focused)),
+            ("id", .Num(x.id)), ("index", .Num(x.index)), ("name", bs.value.s(x.name)), ("monitor", bs.value.s(x.monitor)), ("focused", .Bool(x.focused)),
             ("visible", .Bool(x.visible)), ("urgent", .Bool(x.urgent)), ("windows", .Num(x.windows.to_f64())),
         ]))
         if x.visible { monitors.push(bs.value.obj([("name", bs.value.s(x.monitor)), ("workspace", .Num(x.id)), ("focused", .Bool(x.focused))])) }

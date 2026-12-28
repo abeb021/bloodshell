@@ -36,6 +36,9 @@ async def niri(reader, writer):
             say({"Ok": "Handled"})
             for w in writers:
                 w.write((json.dumps({"KeyboardLayoutSwitched": {"idx": now}}) + "\n").encode())
+        elif isinstance(ask, dict) and "Output" in ask:
+            log(json.dumps(ask))
+            say({"Ok": "Handled"})
         else:
             log(json.dumps(ask))
             say({"Err": "no such thing"})

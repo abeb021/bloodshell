@@ -14,3 +14,4 @@ ipc.on("t", "action", function(name) niri.action(name) end)
 local out = ""
 ipc.on("t", "query", function(name) niri.query(name, function(v, why) out = why or json.encode(v) end) end)
 ipc.on("t", "answer", function() return out end)
+ipc.on("t", "output", function(spec) niri.output("eDP-1", json.decode(spec), function(ok, err) out = ok and "ok" or err end) end)

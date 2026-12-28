@@ -25,7 +25,7 @@ window {
 | | |
 | --- | --- |
 | `kind` | `"hyprland"`, `"sway"`, `"niri"`, `"wayland"` if it is another one with the generic protocol, or `""`. |
-| `workspaces` | `{ id, name, monitor, focused, visible, urgent, windows }`. `visible` is the one shown on its monitor, even if focus is on another, and `windows` is how many windows it has. In niri, workspaces without a name use their position. |
+| `workspaces` | `{ id, index, name, monitor, focused, visible, urgent, windows }`. `visible` is the one shown on its monitor, even if focus is on another, and `windows` is how many windows it has. In niri, workspaces without a name use their position, and `index` is their position on the monitor; in Hyprland `index` is the same as `id`; in the others it is 0. |
 | `monitors` | `{ name, workspace, focused }`. `workspace` is the `id` of the one being shown. |
 | `window` | `{ title, app }` of the active window; empty if there is none. |
 | `focus_workspace(id)` | Switches to that workspace. With a text argument it goes by name (in niri, `"2"` is the position) and, in Hyprland and Sway, creates it if it does not exist. |
@@ -120,5 +120,6 @@ window { name = "overview", visible = function() return niri.overview end, view 
 | `available`, `overview` | It is running and answered, and whether its overview is open. |
 | `action(name, args)` | One of its [actions](https://yalter.github.io/niri/niri_ipc/enum.Action.html): `niri.action("FocusColumnLeft")`, `niri.action("SwitchLayout", { layout = "Next" })`. |
 | `query(name, f)` | Asks and calls `f(answer, error)`, already as a table: `"Outputs"`, `"Windows"`, `"KeyboardLayouts"`. |
+| `output(name, action, f)` | Changes an output temporarily, like `niri msg output`: `"on"`, `"off"`, `{ scale = 1.25 }`, `{ mode = "1920x1200@60" }`, `{ mode = "auto" }`, `{ position = { x = 0, y = 0 } }` or `{ position = "auto" }`. Calls `f(ok, error)`. |
 | `on(event, f)` | Any of its [events](https://yalter.github.io/niri/niri_ipc/enum.Event.html), by its name: `f(data)`. |
 | `on("error", f)` | |

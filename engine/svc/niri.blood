@@ -84,7 +84,7 @@ pub fn Niri.state(n: Niri) -> bs.wm.State {
         for w in n.windows { if w.space == x.id { count += 1 } }
         // Those without a name are shown by their position, as niri does.
         s.spaces.push(bs.wm.Space {
-            id: x.id, name: if x.name.len() > 0 { x.name.clone() } else { "${x.idx.to_i64()}" }, monitor: x.monitor.clone(),
+            id: x.id, index: x.idx, name: if x.name.len() > 0 { x.name.clone() } else { "${x.idx.to_i64()}" }, monitor: x.monitor.clone(),
             focused: x.focused, visible: x.active, urgent: x.urgent, windows: count,
         })
     }
@@ -110,7 +110,7 @@ test "niri 26.04 lines build the desktops and the active window" {
     ] { assert n.event(bs.value.parse(line)) }
     assert !n.event(bs.value.parse("{\"OverviewOpenedOrClosed\":{\"is_open\":false}}")) && !n.event(bs.value.parse("{\"Ok\":\"Handled\"}")) && !n.event(bs.value.parse("garbage"))
     let s = n.state()
-    assert s.spaces.len() == 3 && s.spaces[0].name == "home" && s.spaces[1].name == "2" && s.title == ""
+    assert s.spaces.len() == 3 && s.spaces[0].name == "home" && s.spaces[0].index == 1.0 && s.spaces[1].name == "2" && s.spaces[1].index == 2.0 && s.title == ""
     assert s.spaces[0].urgent && !s.spaces[0].visible && s.spaces[0].windows == 1
     // Activating one on a monitor does not touch what is seen on the other.
     assert s.spaces[1].focused && s.spaces[1].visible && s.spaces[2].visible && !s.spaces[2].focused

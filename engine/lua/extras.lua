@@ -1041,6 +1041,12 @@ do
       if f then f(line) end
     end }
   end
+  local function mode(value)
+    if value == "auto" then return "Automatic" end
+    local w, h, hz = tostring(value):match("^(%d+)x(%d+)@?([%d%.]*)$")
+    if not w then return nil end
+    return { Specific = { width = tonumber(w), height = tonumber(h), refresh = hz ~= "" and tonumber(hz) or nil } }
+  end
   local link
   niri = service {
     name = "niri", defaults = { available = false, overview = false },
@@ -1078,6 +1084,36 @@ do
         talk('{"Action":{"' .. name .. '":' .. (args and next(args) and json.encode(args) or "{}") .. "}}", function(line)
           local r = json.decode(line) or {}
           if r.Err then self.emit("error", r.Err) end
+        end)
+      end,
+      -- output("eDP-1", "off"), output("eDP-1", { scale = 1.25 }), output("eDP-1", { mode = "1920x1200@60" }),
+      -- output("eDP-1", { mode = "auto" }), output("eDP-1", { position = { x = 0, y = 0 } }), output("eDP-1", { position = "auto" })
+      output = function(self, name, action, f)
+        local a
+        if action == "on" or action == "off" then a = action == "on" and "On" or "Off"
+        elseif type(action) == "table" then
+          if action.scale ~= nil then
+            local v = action.scale == "auto" and "Automatic" or { Specific = action.scale }
+            a = { Scale = { scale = v } }
+          elseif action.mode ~= nil then
+            local v = mode(action.mode)
+            a = v and { Mode = { mode = v } }
+          elseif action.position ~= nil then
+            local p = action.position
+            local v = p == "auto" and "Automatic" or (type(p) == "table" and { Specific = { x = p.x or 0, y = p.y or 0 } })
+            a = v and { Position = { position = v } }
+          end
+        end
+        if not a or type(name) ~= "string" or not name:match("^[%w%._-]+$") then
+          local why = "niri.output wants an output name and on, off, { scale }, { mode } or { position }"
+          self.emit("error", why)
+          if f then f(false, why) end
+          return
+        end
+        talk(json.encode({ Output = { output = name, action = a } }), function(line)
+          local r = json.decode(line) or {}
+          if r.Err then self.emit("error", r.Err) end
+          if f then f(r.Ok ~= nil, r.Err) end
         end)
       end,
     },

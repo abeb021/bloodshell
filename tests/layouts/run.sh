@@ -29,6 +29,10 @@ call go set 1; until_is "by its number" "true 1 us *" call get keyboard
 call query KeyboardLayouts; until_is "a question to niri" '*"current_idx":0*' call answer
 call query Nothing; until_is "that it does not know" "no such thing" call answer
 call action FocusColumnLeft; until_is "an action" '*{"Action": {"FocusColumnLeft": {}}}' tail -n1 "$XDG_RUNTIME_DIR/other.log"
+call output '{"scale":1.25}'; until_is "an output scale" "ok" call answer
+until_is "as niri asks" '*{"Output": {"output": "eDP-1", "action": {"Scale": {"scale": {"Specific": 1.25}}}}}' tail -n1 "$XDG_RUNTIME_DIR/other.log"
+call output '"off"'; until_is "an output off" "ok" call answer
+until_is "as a word" '*{"Output": {"output": "eDP-1", "action": "Off"}}' tail -n1 "$XDG_RUNTIME_DIR/other.log"
 kill "$pid" "$far"; wait "$pid" 2> /dev/null
 
 other hyprland
