@@ -72,13 +72,12 @@ pub struct Cache {
     priv shaped: Vec<i32>
     pub shapes: u64
     pub rasters: u64
-    pub wakes: u64
 }
 
 pub fn Cache.new() -> Cache {
     Cache {
         fonts: [], fallback: Map.new(), metrics: Map.new(), ascii_glyph: Map.new(), lines: [], line_of: Map.new(), glyph_of: Map.new(),
-        bits: [], shaped: Vec.filled<i32>(SHAPED, 0), shapes: 0, rasters: 0, wakes: 0,
+        bits: [], shaped: Vec.filled<i32>(SHAPED, 0), shapes: 0, rasters: 0,
     }
 }
 
@@ -88,6 +87,9 @@ pub fn Cache.bytes(c: Cache) -> u64 {
     for l in c.lines { n += l.glyphs.len() * 24 + 96 }
     n
 }
+
+/// Fonts opened or reopened after a rest. Shaping with a font that is already open does not count.
+pub fn Cache.wakes(c: Cache) -> u32 needs { bs.native.Type } { bs.native.Type.font_wakes() }
 
 /// Empties what went past the cap. It is called between frames, never during one.
 pub fn Cache.trim(mut c: Cache) {
@@ -124,7 +126,6 @@ pub fn Cache.font(mut c: Cache, s: Style) -> i32 needs { bs.native.Type } {
     for f in c.fonts {
         if f.weight == s.weight && f.italic == s.italic && f.family == s.family { return f.id }
     }
-    c.wakes += 1
     let id = bs.native.Type.font_open(s.family, s.weight, if s.italic { 1 } else { 0 }, 0)
     c.fonts.push(FontEntry { family: s.family.clone(), weight: s.weight, italic: s.italic, id })
     id
@@ -134,7 +135,6 @@ pub fn Cache.font(mut c: Cache, s: Style) -> i32 needs { bs.native.Type } {
 priv fn Cache.emoji_for(mut c: Cache, base: i32, s: Style, cp: u32) -> i32 needs { bs.native.Type } {
     let key = (cp.to_u64() << 16) | 0xffff
     if c.fallback.get_cloned(key) is .Some(id) { return id }
-    c.wakes += 1
     let id = bs.native.Type.font_open("emoji", 400, 0, cp)
     if id < 0 { id = c.font_for(base, s, cp) }
     c.fallback.insert(key, id)
@@ -148,18 +148,15 @@ priv fn Cache.font_for(mut c: Cache, base: i32, s: Style, cp: u32) -> i32 needs 
     key = hash_u64(key, if s.italic { 1u64 } else { 0u64 })
     key = hash_u64(key, cp.to_u64())
     if c.fallback.get_cloned(key) is .Some(id) { return id }
-    c.wakes += 1
     if bs.native.Type.font_has(base, cp) != 0 {
         c.fallback.insert(key, base)
         return base
     }
     let id: i32 = -1
     if is_emoji(cp) {
-        c.wakes += 1
         id = bs.native.Type.font_open("emoji", 400, 0, cp)
     }
     if id < 0 {
-        c.wakes += 1
         id = bs.native.Type.font_open(s.family, s.weight, if s.italic { 1 } else { 0 }, cp)
     }
     if id < 0 { id = base }
@@ -183,9 +180,9 @@ priv fn joins(cp: u32) -> bool {
     cp == 0x200d || cp == 0xfe0e || cp == 0xfe0f || cp == 0x20e3 || cp >= 0x1f3fb && cp <= 0x1f3ff || cp >= 0xe0020 && cp <= 0xe007f
 }
 
-/// Bytes a clock, a counter or a percentage is made of.
+/// Bytes a clock, a counter, a percentage or a memory size is made of (`G` from GiB).
 priv fn is_fast_num_byte(b: u8) -> bool {
-    (b >= 48 && b <= 57) || b == 58 || b == 32 || b == 46 || b == 37 || b == 47 || b == 45 || b == 43 || b == 44
+    (b >= 48 && b <= 57) || b == 58 || b == 32 || b == 46 || b == 37 || b == 47 || b == 45 || b == 43 || b == 44 || b == 71
 }
 priv fn all_fast_num(text: str) -> bool {
     for i in 0..text.len() {
@@ -201,7 +198,6 @@ priv fn Cache.metrics_of(mut c: Cache, base: i32, size: i32) -> (i32, i32) needs
     let key = (base.to_u64() << 32) | size.to_u64()
     if c.metrics.get_cloned(key) is .Some(hit) { return hit }
     let m = bs.native.Metrics {}
-    c.wakes += 1
     let _ = bs.native.Type.font_metrics(base, size, mut m)
     let out: (i32, i32) = (m.ascent, m.descent)
     c.metrics.insert(key, out)
@@ -308,7 +304,6 @@ priv fn Cache.shape_run(mut c: Cache, font: i32, s: Style, text: str, from: u64,
     let room = (to - from) * 5 + 40
     if c.shaped.len() < room { c.shaped = Vec.filled<i32>(room, 0) }
     let bytes: [u8] = text
-    c.wakes += 1
     let n = bs.native.Type.shape(font, s.size, bytes[from..to], if s.tnum { 1 } else { 0 }, mut c.shaped)
     for i in 0..std.num.max(n, 0).to_u64() {
         let o = i * 5
@@ -557,7 +552,6 @@ pub fn Cache.glyph(mut c: Cache, font: i32, size: i32, gid: u32, sub: i32) -> Gl
     c.rasters += 1
     let box = bs.native.GlyphBox {}
     let out = Glyph { w: 0, h: 0, left: 0, top: 0, color: false, start: c.bits.len().to_u32() }
-    c.wakes += 1
     if bs.native.Type.glyph(font, size, gid, sub * 16, mut box) == 0 && box.w > 0 && box.h > 0 {
         let n = (box.w * box.h).to_u64() * (if box.color != 0 { 4u64 } else { 1u64 })
         let bits = Vec.filled<u8>(n, 0)

@@ -184,6 +184,7 @@ pub extern service Type {
     fn font_open(family: [u8], weight: i32, italic: i32, cp: u32) -> i32 = "bs_font_open";
     fn font_metrics(font: i32, size: i32, mut m: Metrics) -> i32 = "bs_font_metrics";
     fn fonts_rest() = "bs_fonts_rest";
+    fn font_wakes() -> u32 = "bs_font_wakes";
     fn font_has(font: i32, cp: u32) -> i32 = "bs_font_has";
     fn shape(font: i32, size: i32, text: [u8], tnum: i32, mut out: [i32]) -> i32 = "bs_shape";
     fn glyph(font: i32, size: i32, gid: u32, sub: i32, mut g: GlyphBox) -> i32 = "bs_glyph";

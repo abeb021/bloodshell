@@ -81,7 +81,7 @@ pub struct App {
     /// When to give back the memory that something large left free.
     rest_at: Option<u64>
     /// Last seen native font wake count, so any reopened font closes again after rest.
-    font_wakes: u64
+    font_wakes: u32
 }
 
 priv const ERROR_WINDOW: str = "!error"
@@ -540,9 +540,10 @@ priv fn App.draw(mut a: App) needs { bs.native.Wl, bs.native.Type, std.sys.Clock
         for w in a.windows { w.uses(mut used) }
         for serial in a.pictures.keep(used) { a.painter.drop_picture(serial) }
     }
-    if a.fonts.wakes != a.font_wakes {
-        a.font_wakes = a.fonts.wakes
-        a.rest_soon()
+    let wakes = a.fonts.wakes()
+    if wakes != a.font_wakes {
+        a.font_wakes = wakes
+        if a.rest_at is .None { a.rest_soon() }
     }
     a.fonts.trim()
     if a.painter.on { a.painter.trim() }

@@ -187,8 +187,9 @@ or window close.
   decoding now uses native DCT scaling (`image.jpeg_decode`), GIF frame drops forward their texture serials to
   `Painter.drop_picture()`, and tray icons cap at `256x256`.
 - **Re-armed idle reclaim and allocator tuning (`engine/app/app.blood`, `engine/csrc/sys.c`, `engine/csrc/wl.c`, `engine/ui/text.blood`):**
-  `App.rest_soon()` re-arms whenever native fonts wake or keyboard focus leaves. `bs.text.Cache` caches font metrics and
-  assembles tabular numeric strings from per-byte glyphs so 1-second clock ticks do not reopen the `.ttf` file.
+  `App.rest_soon()` re-arms after fonts are actually opened or reopened, without pushing out a pending rest, and when
+  keyboard focus leaves. `bs.text.Cache` caches font metrics and assembles tabular numeric strings from per-byte glyphs
+  so 1-second clock ticks and memory readouts do not reopen the `.ttf` file.
   `bs_process_setup()` sets `M_ARENA_MAX = 1` and lowers `LARGE` to `256 KB` before threads start, `bs_forget_clean()` runs
   for both Vulkan and `--cpu` with `MADV_NOHUGEPAGE` + `MADV_DONTNEED`, and `bs_keyboard_rest()` drops `wl_keyboard` and
   `xkb_keymap` when no window holds keyboard focus.
